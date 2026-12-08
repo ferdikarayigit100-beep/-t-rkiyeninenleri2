@@ -1,0 +1,1014 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Anadolu Hasadı - Türkiye Tarım Oyunu</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        /* Özel Oyun Stilleri ve Animasyonlar */
+        :root {
+            --primary: #10b981;
+            --secondary: #f59e0b;
+            --accent: #3b82f6;
+        }
+
+        body {
+            font-family: 'Nunito', sans-serif;
+            background: linear-gradient(135deg, #ecfdf5 0%, #fef3c7 50%, #e0f2fe 100%);
+            user-select: none;
+            -webkit-user-select: none;
+            overflow-x: hidden;
+        }
+
+        h1, h2, h3, .game-font {
+            font-family: 'Fredoka', sans-serif;
+        }
+
+        /* Yüzen Meyve Animasyonu */
+        @keyframes float {
+            0%, 100% { transform: translateY(0px) rotate(0deg); }
+            50% { transform: translateY(-6px) rotate(3deg); }
+        }
+
+        .crop-card {
+            animation: float 3s ease-in-out infinite;
+            transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s;
+            touch-action: none;
+        }
+
+        .crop-card:hover {
+            transform: scale(1.06) translateY(-4px);
+            box-shadow: 0 12px 20px -5px rgba(0, 0, 0, 0.15);
+        }
+
+        .crop-card.selected {
+            ring: 4px solid #f59e0b;
+            transform: scale(1.08);
+            background-color: #fef3c7;
+            border-color: #f59e0b;
+        }
+
+        .crop-card.dragging {
+            opacity: 0.6;
+            transform: scale(0.95);
+        }
+
+        /* Bölge Sepeti Efektleri */
+        .region-basket {
+            transition: all 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .region-basket::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; height: 6px;
+            background: currentColor;
+            opacity: 0.7;
+        }
+
+        .region-basket.drag-over {
+            transform: scale(1.04);
+            box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.5), 0 15px 25px -5px rgba(0, 0, 0, 0.15);
+        }
+
+        /* Hata Titreşimi */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-8px); }
+            40%, 80% { transform: translateX(8px); }
+        }
+
+        .shake-error {
+            animation: shake 0.4s ease-in-out;
+            border-color: #ef4444 !important;
+            background-color: #fee2e2 !important;
+        }
+
+        /* Başarı Parlaması */
+        @keyframes popSuccess {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.08); background-color: #d1fae5; }
+            100% { transform: scale(1); }
+        }
+
+        .pop-success {
+            animation: popSuccess 0.45s ease-out;
+        }
+
+        /* Uçan Puan Metni */
+        @keyframes floatUpScore {
+            0% { opacity: 1; transform: translateY(0) scale(0.8); }
+            100% { opacity: 0; transform: translateY(-45px) scale(1.2); }
+        }
+
+        .floating-score {
+            position: fixed;
+            pointer-events: none;
+            font-family: 'Fredoka', sans-serif;
+            font-weight: 700;
+            font-size: 1.5rem;
+            z-index: 9999;
+            animation: floatUpScore 0.9s ease-out forwards;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+
+        /* Özel Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(255,255,255,0.4);
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #10b981;
+            border-radius: 10px;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between text-slate-800">
+
+    <!-- Üst Bilgi Çubuğu (HUD) -->
+    <header class="bg-white/90 backdrop-blur-md shadow-sm border-b border-emerald-100 sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <!-- Logo ve Başlık -->
+            <div class="flex items-center gap-2.5">
+                <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-2xl shadow-md text-white">
+                    🌾
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-2xl font-bold text-emerald-800 leading-tight">Anadolu Hasadı</h1>
+                    <p class="text-xs text-slate-500 hidden sm:block">Türkiye'nin Bereketli Topraklarını Keşfet!</p>
+                </div>
+            </div>
+
+            <!-- Oyun İstatistikleri -->
+            <div class="flex items-center gap-2 sm:gap-4">
+                <!-- Seviye -->
+                <div class="bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-xl flex items-center gap-1.5 shadow-sm">
+                    <span class="text-base sm:text-lg">🏆</span>
+                    <div>
+                        <div class="text-[10px] uppercase font-bold text-amber-600 leading-none">Seviye</div>
+                        <div id="hud-level" class="text-sm sm:text-base font-extrabold text-amber-900 leading-tight">1 / 5</div>
+                    </div>
+                </div>
+
+                <!-- Puan -->
+                <div class="bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl flex items-center gap-1.5 shadow-sm">
+                    <span class="text-base sm:text-lg">⭐</span>
+                    <div>
+                        <div class="text-[10px] uppercase font-bold text-emerald-600 leading-none">Puan</div>
+                        <div id="hud-score" class="text-sm sm:text-base font-extrabold text-emerald-900 leading-tight">0</div>
+                    </div>
+                </div>
+
+                <!-- Süre -->
+                <div id="timer-box" class="bg-sky-50 border border-sky-200 px-3 py-1.5 rounded-xl flex items-center gap-1.5 shadow-sm transition-colors">
+                    <span class="text-base sm:text-lg">⏱️</span>
+                    <div>
+                        <div class="text-[10px] uppercase font-bold text-sky-600 leading-none">Süre</div>
+                        <div id="hud-timer" class="text-sm sm:text-base font-extrabold text-sky-900 leading-tight">60s</div>
+                    </div>
+                </div>
+
+                <!-- Ansiklopedi & Ses Butonları -->
+                <button id="btn-encyclopedia" title="Ürün Ansiklopedisi" class="p-2.5 rounded-xl bg-purple-100 hover:bg-purple-200 text-purple-700 font-bold text-sm flex items-center gap-1 transition shadow-sm">
+                    <span>📖</span>
+                    <span class="hidden md:inline">Rehber</span>
+                </button>
+
+                <button id="btn-sound" title="Sesi Aç/Kapat" class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition shadow-sm">
+                    🔊
+                </button>
+            </div>
+        </div>
+
+        <!-- Seviye İlerleme Çubuğu -->
+        <div class="w-full bg-slate-200/70 h-1.5">
+            <div id="level-progress-bar" class="bg-gradient-to-r from-emerald-400 via-teal-500 to-amber-400 h-1.5 transition-all duration-500" style="width: 0%"></div>
+        </div>
+    </header>
+
+    <!-- Ana Oyun Alanı -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 flex flex-col gap-5">
+
+        <!-- Yönerge ve Son Keşfedilen Bilgi Kartı Bandı -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
+            <!-- Yönerge Kutusu -->
+            <div class="lg:col-span-5 bg-white/85 backdrop-blur rounded-2xl p-3.5 border border-emerald-100 shadow-sm flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <div class="text-3xl bg-amber-100 w-12 h-12 rounded-2xl flex items-center justify-center shrink-0">🧺</div>
+                    <div>
+                        <h2 class="font-bold text-slate-800 text-sm sm:text-base">Nasıl Oynanır?</h2>
+                        <p class="text-xs sm:text-sm text-slate-600">
+                            Ürünü <span class="font-bold text-emerald-700">sürükleyip</span> yetiştiği bölgeye bırak veya ürüne <span class="font-bold text-amber-600">tıklayıp</span> ardından bölgeyi seç!
+                        </p>
+                    </div>
+                </div>
+                <div id="combo-badge" class="hidden shrink-0 bg-gradient-to-r from-orange-500 to-rose-500 text-white px-3 py-1 rounded-full text-xs font-extrabold shadow animate-bounce">
+                    2x SERİ!
+                </div>
+            </div>
+
+            <!-- Canlı Bilgi Kartı (Doğru eşleştirmede güncellenir) -->
+            <div id="live-info-card" class="lg:col-span-7 bg-gradient-to-r from-emerald-600 to-teal-700 text-white rounded-2xl p-3.5 shadow-md flex items-center gap-3.5 transition-all">
+                <div id="info-emoji" class="text-4xl bg-white/20 w-14 h-14 rounded-2xl flex items-center justify-center shrink-0 backdrop-blur-sm">
+                    🌱
+                </div>
+                <div class="flex-grow min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span id="info-title" class="font-bold text-base sm:text-lg text-amber-200">Hasada Hazır Mısın?</span>
+                        <span id="info-region-tag" class="text-[11px] bg-white/20 px-2 py-0.5 rounded-full font-semibold">Türkiye Tarımı</span>
+                    </div>
+                    <p id="info-desc" class="text-xs sm:text-sm text-emerald-50 line-clamp-2 mt-0.5">
+                        Doğru eşleştirdiğin her meyve ve sebzenin Türkiye'deki hikayesini ve faydalarını burada öğreneceksin!
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Hasat Edilecek Ürünler Havuzu -->
+        <section class="bg-white/80 backdrop-blur-md rounded-3xl p-4 sm:p-5 border-2 border-dashed border-amber-300 shadow-sm">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="text-base sm:text-lg font-bold text-amber-900 flex items-center gap-2">
+                    <span>🚜</span> Hasat Sepetindeki Ürünler
+                    <span id="remaining-count" class="text-xs bg-amber-200 text-amber-900 px-2.5 py-0.5 rounded-full font-extrabold">0 Kaldı</span>
+                </h3>
+                <span id="selected-hint" class="text-xs font-bold text-emerald-700 hidden animate-pulse">
+                    ✨ Şimdi bu ürünün yetiştiği bölgeye dokun!
+                </span>
+            </div>
+
+            <!-- Ürün Kartları Konteyneri -->
+            <div id="crops-container" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 min-h-[115px] items-center justify-items-center">
+                <!-- JS ile dinamik doldurulacak -->
+            </div>
+        </section>
+
+        <!-- Türkiye'nin 7 Coğrafi Bölgesi (Hedef Sepetler) -->
+        <section>
+            <div class="flex items-center justify-between mb-2.5 px-1">
+                <h3 class="text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2">
+                    <span>🗺️</span> Türkiye'nin Coğrafi Bölgeleri
+                </h3>
+                <span class="text-xs text-slate-500 font-semibold">Her bölgeye ait ürünleri sepetine topla</span>
+            </div>
+
+            <div id="regions-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                <!-- 7 Bölge Kartı JS ile oluşturulacak -->
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Alt Bilgi -->
+    <footer class="text-center py-3 text-xs text-slate-500 font-semibold">
+        🇹🇷 Türkiye'nin 7 Bölgesi • Yerli Üretim ve Tarım Bilinci Eğitici Oyunu
+    </footer>
+
+    <!-- BAŞLANGIÇ EKRANI MODALI -->
+    <div id="start-modal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 text-center shadow-2xl border-4 border-emerald-400 relative overflow-hidden">
+            <div class="absolute -top-10 -right-10 text-8xl opacity-10 rotate-12">🌻</div>
+            <div class="absolute -bottom-10 -left-10 text-8xl opacity-10 -rotate-12">🍊</div>
+
+            <div class="w-20 h-20 mx-auto bg-gradient-to-br from-emerald-400 to-teal-600 rounded-3xl flex items-center justify-center text-5xl shadow-lg mb-4">
+                🇹🇷
+            </div>
+            <h2 class="text-2xl sm:text-3xl font-extrabold text-emerald-800 mb-2">Anadolu Hasadı</h2>
+            <p class="text-slate-600 text-sm sm:text-base mb-5 leading-relaxed">
+                Karadeniz'in çayından Akdeniz'in muzuna, Ege'nin incirinden Güneydoğu'nun Antep fıstığına kadar Türkiye'nin bereketli ürünlerini doğru bölgelerle eşleştirmeye hazır mısın?
+            </p>
+
+            <div class="grid grid-cols-3 gap-2 mb-6 text-xs font-bold">
+                <div class="bg-emerald-50 p-3 rounded-2xl border border-emerald-200 text-emerald-800">
+                    <div class="text-2xl mb-1">🎯</div>
+                    5 Farklı Seviye
+                </div>
+                <div class="bg-amber-50 p-3 rounded-2xl border border-amber-200 text-amber-800">
+                    <div class="text-2xl mb-1">📚</div>
+                    28 Yöresel Ürün
+                </div>
+                <div class="bg-sky-50 p-3 rounded-2xl border border-sky-200 text-sky-800">
+                    <div class="text-2xl mb-1">⚡</div>
+                    Kombo Puanlar
+                </div>
+            </div>
+
+            <button id="btn-start-game" class="w-full py-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white font-extrabold text-lg shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 transition active:scale-95">
+                🚀 Hasada Başla!
+            </button>
+        </div>
+    </div>
+
+    <!-- SEVİYE TAMAMLANDI / OYUN BİTTİ MODALI -->
+    <div id="level-modal" class="hidden fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 text-center shadow-2xl border-4 border-amber-400">
+            <div id="modal-icon" class="text-6xl mb-3">🎉</div>
+            <h2 id="modal-title" class="text-2xl sm:text-3xl font-extrabold text-slate-800 mb-2">Tebrikler!</h2>
+            <p id="modal-subtitle" class="text-slate-600 text-sm sm:text-base mb-5">Bölgedeki tüm ürünleri başarıyla topladın.</p>
+
+            <div class="bg-slate-50 rounded-2xl p-4 mb-6 border border-slate-200 flex justify-around">
+                <div>
+                    <div class="text-xs text-slate-500 font-bold uppercase">Toplam Puan</div>
+                    <div id="modal-score" class="text-2xl font-extrabold text-emerald-600">0</div>
+                </div>
+                <div class="w-px bg-slate-200"></div>
+                <div>
+                    <div class="text-xs text-slate-500 font-bold uppercase">Süre Bonusu</div>
+                    <div id="modal-bonus" class="text-2xl font-extrabold text-amber-500">+0</div>
+                </div>
+            </div>
+
+            <button id="btn-next-level" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-extrabold text-lg shadow-lg transition transform hover:-translate-y-0.5 active:scale-95">
+                Sonraki Seviyeye Geç ➡️
+            </button>
+        </div>
+    </div>
+
+    <!-- ÜRÜN ANSİKLOPEDİSİ (REHBER) MODALI -->
+    <div id="encyclopedia-modal" class="hidden fixed inset-0 bg-slate-900/75 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6">
+        <div class="bg-white rounded-3xl max-w-4xl w-full max-h-[88vh] flex flex-col shadow-2xl border-4 border-purple-300 overflow-hidden">
+            <div class="p-4 sm:p-5 bg-purple-600 text-white flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <span class="text-2xl">📖</span>
+                    <div>
+                        <h2 class="text-lg sm:text-xl font-extrabold">Türkiye Tarım Rehberi</h2>
+                        <p class="text-xs text-purple-200">Bölgelere göre en meşhur meyve, sebze ve tarım ürünleri</p>
+                    </div>
+                </div>
+                <button id="btn-close-encyclopedia" class="w-9 h-9 rounded-xl bg-white/20 hover:bg-white/30 flex items-center justify-center font-bold text-lg transition">
+                    ✕
+                </button>
+            </div>
+
+            <!-- Bölge Filtre Sekmeleri -->
+            <div id="encyclopedia-tabs" class="p-3 bg-purple-50 border-b border-purple-100 flex gap-2 overflow-x-auto">
+                <!-- JS ile doldurulacak -->
+            </div>
+
+            <!-- Ürün Listesi -->
+            <div id="encyclopedia-content" class="p-4 sm:p-6 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <!-- JS ile doldurulacak -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * WEB AUDIO API - SES EFEKTLERİ MOTORU
+         * Harici ses dosyası gerektirmeden sentezlenmiş eğlenceli oyun sesleri üretir.
+         */
+        class SoundEffects {
+            constructor() {
+                this.ctx = null;
+                this.enabled = true;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioContext();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            toggle() {
+                this.enabled = !this.enabled;
+                return this.enabled;
+            }
+
+            playTone(freq, type, duration, startTime = 0, vol = 0.15) {
+                if (!this.enabled) return;
+                this.init();
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, this.ctx.currentTime + startTime);
+
+                gain.gain.setValueAtTime(vol, this.ctx.currentTime + startTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + startTime + duration);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+
+                osc.start(this.ctx.currentTime + startTime);
+                osc.stop(this.ctx.currentTime + startTime + duration);
+            }
+
+            playSelect() {
+                this.playTone(520, 'sine', 0.1, 0, 0.1);
+            }
+
+            playSuccess(combo = 1) {
+                const base = 440 + Math.min(combo, 6) * 40;
+                this.playTone(base, 'triangle', 0.15, 0, 0.18);
+                this.playTone(base * 1.25, 'triangle', 0.15, 0.08, 0.18);
+                this.playTone(base * 1.5, 'sine', 0.25, 0.16, 0.2);
+            }
+
+            playError() {
+                this.playTone(220, 'sawtooth', 0.18, 0, 0.14);
+                this.playTone(175, 'sawtooth', 0.25, 0.12, 0.14);
+            }
+
+            playLevelUp() {
+                const notes = [523.25, 659.25, 783.99, 1046.50];
+                notes.forEach((n, i) => {
+                    this.playTone(n, 'triangle', 0.25, i * 0.1, 0.2);
+                });
+            }
+
+            playGameOver() {
+                const notes = [392.00, 349.23, 329.63, 261.63];
+                notes.forEach((n, i) => {
+                    this.playTone(n, 'sine', 0.3, i * 0.15, 0.18);
+                });
+            }
+        }
+
+        const sfx = new SoundEffects();
+
+        /**
+         * VERİ TABANI: TÜRKİYE'NİN 7 BÖLGESİ VE YÖRESEL ÜRÜNLERİ
+         */
+        const REGIONS = [
+            {
+                id: 'karadeniz',
+                name: 'Karadeniz Bölgesi',
+                shortName: 'Karadeniz',
+                icon: '🌲',
+                color: '#059669', // Emerald
+                bgClass: 'bg-emerald-50 border-emerald-300 hover:bg-emerald-100/70',
+                badgeClass: 'bg-emerald-600 text-white',
+                climate: 'Bol yağışlı ve ılıman iklim'
+            },
+            {
+                id: 'akdeniz',
+                name: 'Akdeniz Bölgesi',
+                shortName: 'Akdeniz',
+                icon: '☀️',
+                color: '#f97316', // Orange
+                bgClass: 'bg-orange-50 border-orange-300 hover:bg-orange-100/70',
+                badgeClass: 'bg-orange-500 text-white',
+                climate: 'Yazları sıcak, kışları ılık iklim'
+            },
+            {
+                id: 'ege',
+                name: 'Ege Bölgesi',
+                shortName: 'Ege',
+                icon: '🫒',
+                color: '#65a30d', // Lime
+                bgClass: 'bg-lime-50 border-lime-300 hover:bg-lime-100/70',
+                badgeClass: 'bg-lime-600 text-white',
+                climate: 'Güneşli ve bereketli kıyı ovaları'
+            },
+            {
+                id: 'icanadolu',
+                name: 'İç Anadolu Bölgesi',
+                shortName: 'İç Anadolu',
+                icon: '🌾',
+                color: '#d97706', // Amber
+                bgClass: 'bg-amber-50 border-amber-300 hover:bg-amber-100/70',
+                badgeClass: 'bg-amber-600 text-white',
+                climate: 'Karasal iklim ve geniş platolar'
+            },
+            {
+                id: 'guneydogu',
+                name: 'Güneydoğu Anadolu',
+                shortName: 'Güneydoğu',
+                icon: '🏜️',
+                color: '#dc2626', // Red
+                bgClass: 'bg-rose-50 border-rose-300 hover:bg-rose-100/70',
+                badgeClass: 'bg-rose-600 text-white',
+                climate: 'Sıcak ve güneşli Mezopotamya ovası'
+            },
+            {
+                id: 'marmara',
+                name: 'Marmara Bölgesi',
+                shortName: 'Marmara',
+                icon: '🌻',
+                color: '#eab308', // Yellow
+                bgClass: 'bg-yellow-50 border-yellow-300 hover:bg-yellow-100/70',
+                badgeClass: 'bg-yellow-600 text-white',
+                climate: 'Geçiş iklimi ve verimli tarım havzaları'
+            },
+            {
+                id: 'doguanadolu',
+                name: 'Doğu Anadolu Bölgesi',
+                shortName: 'Doğu Anadolu',
+                icon: '🏔️',
+                color: '#0284c7', // Sky
+                bgClass: 'bg-sky-50 border-sky-300 hover:bg-sky-100/70',
+                badgeClass: 'bg-sky-600 text-white',
+                climate: 'Yüksek rakımlı yaylalar ve serin yazlar'
+            }
+        ];
+
+        const CROPS = [
+            // Karadeniz
+            { id: 'findik', name: 'Fındık', emoji: '🌰', region: 'karadeniz', city: 'Ordu & Giresun', level: 1, fact: 'Dünya fındık üretiminin yaklaşık %70\'i Türkiye\'nin Karadeniz kıyılarından karşılanır.' },
+            { id: 'cay', name: 'Çay', emoji: '🍃', region: 'karadeniz', city: 'Rize & Trabzon', level: 1, fact: 'Bol yağış ve nem seven çay bitkisi Türkiye\'de yalnızca Doğu Karadeniz\'de yetişir.' },
+            { id: 'misir', name: 'Mısır', emoji: '🌽', region: 'karadeniz', city: 'Samsun & Trabzon', level: 2, fact: 'Karadeniz mutfağının vazgeçilmezi olan mısır, yağışlı iklimi sayesinde sulamaya az ihtiyaç duyar.' },
+            { id: 'kivi', name: 'Kivi', emoji: '🥝', region: 'karadeniz', city: 'Rize & Ordu', level: 4, fact: 'C vitamini deposu olan kivi, son yıllarda Karadeniz\'in ılıman sahil şeridinde yaygınlaşmıştır.' },
+
+            // Akdeniz
+            { id: 'portakal', name: 'Portakal', emoji: '🍊', region: 'akdeniz', city: 'Antalya & Mersin', level: 1, fact: 'Finike ve Dörtyol portakalları, Akdeniz\'in bol güneşiyle eşsiz bir aroma ve sululuğa ulaşır.' },
+            { id: 'muz', name: 'Muz', emoji: '🍌', region: 'akdeniz', city: 'Anamur & Alanya', level: 1, fact: 'Toros Dağları\'nın soğuk rüzgarları kesmesi sayesinde Anamur\'da tropikal muz yetişir.' },
+            { id: 'limon', name: 'Limon', emoji: '🍋', region: 'akdeniz', city: 'Mersin', level: 2, fact: 'Türkiye\'deki limon üretiminin yarısından fazlası Mersin ve Çukurova\'da gerçekleştirilir.' },
+            { id: 'cilek', name: 'Çilek', emoji: '🍓', region: 'akdeniz', city: 'Silifke & Anamur', level: 3, fact: 'Silifke çileği kokusu ve tadıyla dünyaca ünlüdür; baharın ilk müjdecisidir.' },
+
+            // Ege
+            { id: 'incir', name: 'İncir', emoji: '🟣', region: 'ege', city: 'Aydın & İzmir', level: 1, fact: 'Aydın inciri Avrupa Birliği coğrafi işaret tescilli olup dünya kuru incir lideridir.' },
+            { id: 'zeytin', name: 'Zeytin', emoji: '🫒', region: 'ege', city: 'İzmir, Manisa & Aydın', level: 1, fact: 'Ölmez ağaç olarak bilinen zeytin, Ege\'nin ılıman kışlarında en kaliteli zeytinyağını verir.' },
+            { id: 'uzum', name: 'Çekirdeksiz Üzüm', emoji: '🍇', region: 'ege', city: 'Manisa', level: 2, fact: 'Manisa\'nın Sultaniye üzümü, kurutmalık olarak tüm dünyaya ihraç edilen bir Ege hazinesidir.' },
+            { id: 'enginar', name: 'Enginar', emoji: '🥬', region: 'ege', city: 'İzmir (Urla)', level: 4, fact: 'Karaciğer dostu enginar, Ege mutfağının zeytinyağlı yemeklerinin baş tacıdır.' },
+
+            // İç Anadolu
+            { id: 'elma', name: 'Elma', emoji: '🍎', region: 'icanadolu', city: 'Niğde & Karaman', level: 1, fact: 'Gece-gündüz sıcaklık farkı yüksek olan İç Anadolu yaylalarında elmalar çok gevrek ve sulu olur.' },
+            { id: 'patates', name: 'Patates', emoji: '🥔', region: 'icanadolu', city: 'Niğde & Nevşehir', level: 1, fact: 'Volkanik ve kumlu toprakları seven patates, Türkiye\'de en çok Niğde ve Nevşehir\'de üretilir.' },
+            { id: 'sekerpancari', name: 'Şeker Pancarı', emoji: '🍠', region: 'icanadolu', city: 'Konya & Eskişehir', level: 3, fact: 'Konya Ovası, Türkiye\'nin şeker ihtiyacını karşılayan şeker pancarı tarlalarıyla kaplıdır.' },
+            { id: 'havuç', name: 'Havuç', emoji: '🥕', region: 'icanadolu', city: 'Konya (Kaşınhanı)', level: 4, fact: 'Türkiye\'de üretilen havuçların yaklaşık %60\'ı Konya\'nın bereketli topraklarından çıkar.' },
+
+            // Güneydoğu Anadolu
+            { id: 'antepfistigi', name: 'Antep Fıstığı', emoji: '🥜', region: 'guneydogu', city: 'Gaziantep & Şanlıurfa', level: 1, fact: 'Yeşil altın olarak anılan Antep fıstığı, sıcak ve kurak yaz iklimini çok sever.' },
+            { id: 'karpuz', name: 'Karpuz', emoji: '🍉', region: 'guneydogu', city: 'Diyarbakır', level: 1, fact: 'Dicle Nehri kıyısındaki alüvyal topraklarda yetişen Diyarbakır karpuzu dev boyutlara ulaşabilir.' },
+            { id: 'nar', name: 'Nar', emoji: '🌺', region: 'guneydogu', city: 'Gaziantep & Şanlıurfa', level: 3, fact: 'Antioksidan zengini nar, Güneydoğu\'nun yakıcı güneşinde kıpkırmızı ve tatlı olur.' },
+            { id: 'biber', name: 'İsot Biberi', emoji: '🌶️', region: 'guneydogu', city: 'Şanlıurfa', level: 4, fact: 'Şanlıurfa güneşinde kurutularak fermente edilen biberlerden meşhur isot baharatı yapılır.' },
+
+            // Marmara
+            { id: 'seftali', name: 'Şeftali', emoji: '🍑', region: 'marmara', city: 'Bursa & Çanakkale', level: 2, fact: 'Uludağ eteklerindeki verimli ovada yetişen Bursa şeftalisi kokusu ve yumuşaklığıyla ünlüdür.' },
+            { id: 'aycicegi', name: 'Ayçiçeği', emoji: '🌻', region: 'marmara', city: 'Tekirdağ & Edirne', level: 2, fact: 'Trakya\'nın sarı denizleri olan ayçiçeği tarlaları, ülkemizin bitkisel yağ üretim merkezidir.' },
+            { id: 'domates', name: 'Domates', emoji: '🍅', region: 'marmara', city: 'Çanakkale & Bursa', level: 3, fact: 'Çanakkale domatesi, rüzgarlı ve güneşli iklimi sayesinde ince kabuklu ve çok lezzetlidir.' },
+            { id: 'kiraz', name: 'Kiraz', emoji: '🍒', region: 'marmara', city: 'Sakarya & Kocaeli', level: 5, fact: 'Marmara\'nın ılıman bahar havası, dünyaca ünlü Türk kirazlarının erken olgunlaşmasını sağlar.' },
+
+            // Doğu Anadolu
+            { id: 'kayisi', name: 'Kayısı', emoji: '🟠', region: 'doguanadolu', city: 'Malatya', level: 2, fact: 'Dünya kuru kayısı üretiminin %80\'inden fazlası tek başına Malatya\'dan karşılanır.' },
+            { id: 'dut', name: 'Dut', emoji: '🫐', region: 'doguanadolu', city: 'Elazığ & Malatya', level: 3, fact: 'Doğu Anadolu\'nun yüksek yaylalarında yetişen dutlardan pekmez ve pestil gibi şifalı ürünler yapılır.' },
+            { id: 'armut', name: 'Armut', emoji: '🍐', region: 'doguanadolu', city: 'Erzincan & Malatya', level: 5, fact: 'Erzincan\'ın Tabyapı armudu ve yüksek yayla meyveleri sert kışlara dayanıklıdır.' },
+            { id: 'lahana', name: 'Lahana', emoji: '🥬', region: 'doguanadolu', city: 'Erzurum & Van', level: 5, fact: 'Serin iklim sebzesi olan lahana, Doğu Anadolu\'nun yüksek ovalarında iri ve sıkı yapraklı yetişir.' }
+        ];
+
+        /**
+         * OYUN DURUMU (STATE)
+         */
+        let gameState = {
+            level: 1,
+            maxLevels: 5,
+            score: 0,
+            timeLeft: 60,
+            timerInterval: null,
+            combo: 0,
+            selectedCropId: null,
+            activeCrops: [],
+            collectedByRegion: {},
+            isPlaying: false
+        };
+
+        // DOM Referansları
+        const els = {
+            hudLevel: document.getElementById('hud-level'),
+            hudScore: document.getElementById('hud-score'),
+            hudTimer: document.getElementById('hud-timer'),
+            timerBox: document.getElementById('timer-box'),
+            progressBar: document.getElementById('level-progress-bar'),
+            cropsContainer: document.getElementById('crops-container'),
+            regionsGrid: document.getElementById('regions-grid'),
+            remainingCount: document.getElementById('remaining-count'),
+            selectedHint: document.getElementById('selected-hint'),
+            comboBadge: document.getElementById('combo-badge'),
+            infoEmoji: document.getElementById('info-emoji'),
+            infoTitle: document.getElementById('info-title'),
+            infoRegionTag: document.getElementById('info-region-tag'),
+            infoDesc: document.getElementById('info-desc'),
+            startModal: document.getElementById('start-modal'),
+            levelModal: document.getElementById('level-modal'),
+            modalIcon: document.getElementById('modal-icon'),
+            modalTitle: document.getElementById('modal-title'),
+            modalSubtitle: document.getElementById('modal-subtitle'),
+            modalScore: document.getElementById('modal-score'),
+            modalBonus: document.getElementById('modal-bonus'),
+            btnNextLevel: document.getElementById('btn-next-level'),
+            encyclopediaModal: document.getElementById('encyclopedia-modal'),
+            encyclopediaTabs: document.getElementById('encyclopedia-tabs'),
+            encyclopediaContent: document.getElementById('encyclopedia-content')
+        };
+
+        /**
+         * YARDIMCI FONKSİYONLAR
+         */
+        function shuffleArray(array) {
+            const arr = [...array];
+            for (let i = arr.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [arr[i], arr[j]] = [arr[j], arr[i]];
+            }
+            return arr;
+        }
+
+        function showFloatingScore(x, y, text, isPositive = true) {
+            const el = document.createElement('div');
+            el.className = `floating-score ${isPositive ? 'text-emerald-600' : 'text-rose-600'}`;
+            el.textContent = text;
+            el.style.left = `${x}px`;
+            el.style.top = `${y}px`;
+            document.body.appendChild(el);
+            setTimeout(() => el.remove(), 900);
+        }
+
+        function updateHUD() {
+            els.hudLevel.textContent = `${gameState.level} / ${gameState.maxLevels}`;
+            els.hudScore.textContent = gameState.score;
+            els.hudTimer.textContent = `${gameState.timeLeft}s`;
+
+            // Süre azaldığında uyarı rengi
+            if (gameState.timeLeft <= 10) {
+                els.timerBox.className = 'bg-rose-100 border border-rose-400 px-3 py-1.5 rounded-xl flex items-center gap-1.5 shadow-sm animate-pulse';
+                els.hudTimer.className = 'text-sm sm:text-base font-extrabold text-rose-700 leading-tight';
+            } else {
+                els.timerBox.className = 'bg-sky-50 border border-sky-200 px-3 py-1.5 rounded-xl flex items-center gap-1.5 shadow-sm';
+                els.hudTimer.className = 'text-sm sm:text-base font-extrabold text-sky-900 leading-tight';
+            }
+
+            // Kombo göstergesi
+            if (gameState.combo >= 2) {
+                els.comboBadge.textContent = `🔥 ${gameState.combo}x SERİ!`;
+                els.comboBadge.classList.remove('hidden');
+            } else {
+                els.comboBadge.classList.add('hidden');
+            }
+        }
+
+        /**
+         * SEVİYE VE OYUN AKIŞI
+         */
+        function startGame() {
+            sfx.init();
+            sfx.playSelect();
+            els.startModal.classList.add('hidden');
+            gameState.level = 1;
+            gameState.score = 0;
+            loadLevel(1);
+        }
+
+        function loadLevel(levelNum) {
+            clearInterval(gameState.timerInterval);
+            gameState.level = levelNum;
+            gameState.combo = 0;
+            gameState.selectedCropId = null;
+            gameState.collectedByRegion = {};
+            REGIONS.forEach(r => gameState.collectedByRegion[r.id] = []);
+
+            // Seviyeye göre ürün havuzu seçimi (zorluk ve çeşitlilik artar)
+            const eligibleCrops = CROPS.filter(c => c.level <= levelNum);
+            const targetCount = Math.min(5 + levelNum * 2, eligibleCrops.length);
+            gameState.activeCrops = shuffleArray(eligibleCrops).slice(0, targetCount);
+
+            // Seviyeye göre süre (60s - 75s)
+            gameState.timeLeft = 55 + levelNum * 5;
+            gameState.isPlaying = true;
+
+            els.progressBar.style.width = '0%';
+            els.selectedHint.classList.add('hidden');
+
+            renderRegions();
+            renderCrops();
+            updateHUD();
+
+            // Zamanlayıcıyı başlat
+            gameState.timerInterval = setInterval(() => {
+                if (!gameState.isPlaying) return;
+                gameState.timeLeft--;
+                updateHUD();
+
+                if (gameState.timeLeft <= 0) {
+                    endLevel(false);
+                }
+            }, 1000);
+        }
+
+        function renderCrops() {
+            els.cropsContainer.innerHTML = '';
+            els.remainingCount.textContent = `${gameState.activeCrops.length} Kaldı`;
+
+            gameState.activeCrops.forEach((crop, idx) => {
+                const card = document.createElement('div');
+                const isSelected = gameState.selectedCropId === crop.id;
+                card.className = `crop-card w-full max-w-[140px] bg-white rounded-2xl p-3 border-2 ${isSelected ? 'border-amber-500 bg-amber-50 ring-4 ring-amber-300/60' : 'border-slate-200'} shadow-sm cursor-grab active:cursor-grabbing flex flex-col items-center text-center relative`;
+                card.style.animationDelay = `${(idx % 5) * 0.25}s`;
+                card.draggable = true;
+                card.dataset.cropId = crop.id;
+
+                card.innerHTML = `
+                    <div class="text-4xl sm:text-5xl mb-1.5 pointer-events-none drop-shadow-sm">${crop.emoji}</div>
+                    <div class="font-extrabold text-slate-800 text-xs sm:text-sm leading-tight pointer-events-none">${crop.name}</div>
+                    <div class="text-[10px] text-slate-400 font-semibold mt-0.5 pointer-events-none">Sürükle veya Seç</div>
+                `;
+
+                // Tıklama ile seçme (Mobil & Masaüstü kolaylığı)
+                card.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    if (!gameState.isPlaying) return;
+                    sfx.playSelect();
+                    if (gameState.selectedCropId === crop.id) {
+                        gameState.selectedCropId = null;
+                        els.selectedHint.classList.add('hidden');
+                    } else {
+                        gameState.selectedCropId = crop.id;
+                        els.selectedHint.classList.remove('hidden');
+                    }
+                    renderCrops();
+                });
+
+                // Sürükle-Bırak Olayları
+                card.addEventListener('dragstart', (e) => {
+                    if (!gameState.isPlaying) return;
+                    e.dataTransfer.setData('text/plain', crop.id);
+                    card.classList.add('dragging');
+                    gameState.selectedCropId = crop.id;
+                });
+
+                card.addEventListener('dragend', () => {
+                    card.classList.remove('dragging');
+                });
+
+                els.cropsContainer.appendChild(card);
+            });
+        }
+
+        function renderRegions() {
+            els.regionsGrid.innerHTML = '';
+
+            REGIONS.forEach(region => {
+                const basket = document.createElement('div');
+                basket.id = `region-${region.id}`;
+                basket.style.color = region.color;
+                basket.className = `region-basket rounded-2xl p-3.5 border-2 ${region.bgClass} shadow-sm cursor-pointer flex flex-col justify-between min-h-[135px]`;
+
+                const collected = gameState.collectedByRegion[region.id] || [];
+                const collectedHtml = collected.length > 0
+                    ? collected.map(c => `<span title="${c.name}" class="inline-flex items-center gap-1 bg-white/90 text-slate-800 px-2 py-0.5 rounded-lg text-xs font-bold shadow-xs border border-slate-200/80">${c.emoji} ${c.name}</span>`).join('')
+                    : `<span class="text-[11px] text-slate-400 italic">Henüz ürün toplanmadı</span>`;
+
+                basket.innerHTML = `
+                    <div>
+                        <div class="flex items-center justify-between gap-2 mb-1">
+                            <div class="flex items-center gap-2">
+                                <span class="text-2xl">${region.icon}</span>
+                                <h4 class="font-extrabold text-slate-800 text-sm sm:text-base leading-tight">${region.name}</h4>
+                            </div>
+                            <span class="text-[11px] font-extrabold px-2 py-0.5 rounded-full ${region.badgeClass}">
+                                ${collected.length}
+                            </span>
+                        </div>
+                        <p class="text-[11px] text-slate-500 font-medium mb-2.5">${region.climate}</p>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5 pt-2 border-t border-slate-200/60">
+                        ${collectedHtml}
+                    </div>
+                `;
+
+                // Tıklayarak bırakma (Önceden seçili ürün varsa)
+                basket.addEventListener('click', (e) => {
+                    if (!gameState.isPlaying || !gameState.selectedCropId) return;
+                    const rect = basket.getBoundingClientRect();
+                    handleMatchAttempt(gameState.selectedCropId, region.id, rect.left + rect.width / 2, rect.top + 20);
+                });
+
+                // Drag & Drop Hedef Olayları
+                basket.addEventListener('dragover', (e) => {
+                    e.preventDefault();
+                    basket.classList.add('drag-over');
+                });
+
+                basket.addEventListener('dragleave', () => {
+                    basket.classList.remove('drag-over');
+                });
+
+                basket.addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    basket.classList.remove('drag-over');
+                    const cropId = e.dataTransfer.getData('text/plain') || gameState.selectedCropId;
+                    if (cropId) {
+                        handleMatchAttempt(cropId, region.id, e.clientX, e.clientY);
+                    }
+                });
+
+                els.regionsGrid.appendChild(basket);
+            });
+        }
+
+        /**
+         * EŞLEŞTİRME KONTROLÜ VE PUANLAMA
+         */
+        function handleMatchAttempt(cropId, targetRegionId, clientX, clientY) {
+            const cropIndex = gameState.activeCrops.findIndex(c => c.id === cropId);
+            if (cropIndex === -1) return;
+
+            const crop = gameState.activeCrops[cropIndex];
+            const basketEl = document.getElementById(`region-${targetRegionId}`);
+
+            if (crop.region === targetRegionId) {
+                // DOĞRU EŞLEŞTİRME!
+                gameState.combo++;
+                const earnedPoints = 100 + (gameState.combo - 1) * 25;
+                gameState.score += earnedPoints;
+                gameState.selectedCropId = null;
+                els.selectedHint.classList.add('hidden');
+
+                // Ürünü havuzdan çıkar ve bölge sepetine ekle
+                gameState.activeCrops.splice(cropIndex, 1);
+                gameState.collectedByRegion[targetRegionId].push(crop);
+
+                sfx.playSuccess(gameState.combo);
+                showFloatingScore(clientX, clientY, `+${earnedPoints}`, true);
+                updateInfoCard(crop);
+
+                renderRegions();
+                renderCrops();
+
+                // Yeni render edilen sepete parlama efekti
+                const updatedBasket = document.getElementById(`region-${targetRegionId}`);
+                if (updatedBasket) {
+                    updatedBasket.classList.add('pop-success');
+                }
+
+                // İlerleme çubuğunu güncelle
+                const totalCollected = Object.values(gameState.collectedByRegion).reduce((acc, arr) => acc + arr.length, 0);
+                const totalItems = totalCollected + gameState.activeCrops.length;
+                els.progressBar.style.width = `${(totalCollected / totalItems) * 100}%`;
+
+                updateHUD();
+
+                // Tüm ürünler toplandıysa seviyeyi bitir
+                if (gameState.activeCrops.length === 0) {
+                    setTimeout(() => endLevel(true), 450);
+                }
+
+            } else {
+                // YANLIŞ EŞLEŞTİRME!
+                gameState.combo = 0;
+                gameState.score = Math.max(0, gameState.score - 20);
+                sfx.playError();
+                showFloatingScore(clientX, clientY, `-20`, false);
+
+                if (basketEl) {
+                    basketEl.classList.remove('shake-error');
+                    void basketEl.offsetWidth; // Reflow tetikle
+                    basketEl.classList.add('shake-error');
+                }
+
+                // İpucu ver
+                const realRegion = REGIONS.find(r => r.id === crop.region);
+                els.infoEmoji.textContent = '💡';
+                els.infoTitle.textContent = `İpucu: ${crop.name}`;
+                els.infoRegionTag.textContent = 'Tekrar Dene';
+                els.infoDesc.textContent = `${crop.name} bu bölgede değil! ${realRegion.climate} yapısına sahip bölgeyi dene.`;
+
+                updateHUD();
+            }
+        }
+
+        function updateInfoCard(crop) {
+            const regionObj = REGIONS.find(r => r.id === crop.region);
+            els.infoEmoji.textContent = crop.emoji;
+            els.infoTitle.textContent = `${crop.name} (${crop.city})`;
+            els.infoRegionTag.textContent = regionObj ? regionObj.name : '';
+            els.infoDesc.textContent = crop.fact;
+        }
+
+        function endLevel(isSuccess) {
+            gameState.isPlaying = false;
+            clearInterval(gameState.timerInterval);
+
+            if (isSuccess) {
+                const timeBonus = gameState.timeLeft * 10;
+                gameState.score += timeBonus;
+                updateHUD();
+                sfx.playLevelUp();
+
+                if (gameState.level < gameState.maxLevels) {
+                    els.modalIcon.textContent = '🎉';
+                    els.modalTitle.textContent = `${gameState.level}. Seviye Tamamlandı!`;
+                    els.modalSubtitle.textContent = 'Harika bir hasat çıkardın! Yeni bölgeler ve ürünler seni bekliyor.';
+                    els.modalScore.textContent = gameState.score;
+                    els.modalBonus.textContent = `+${timeBonus}`;
+                    els.btnNextLevel.textContent = `${gameState.level + 1}. Seviyeye Geç ➡️`;
+                    els.btnNextLevel.onclick = () => {
+                        els.levelModal.classList.add('hidden');
+                        loadLevel(gameState.level + 1);
+                    };
+                } else {
+                    els.modalIcon.textContent = '👑';
+                    els.modalTitle.textContent = 'Tebrikler, Hasat Ustası!';
+                    els.modalSubtitle.textContent = 'Türkiye\'nin 7 bölgesindeki tüm bereketli ürünleri başarıyla tanıdın ve topladın!';
+                    els.modalScore.textContent = gameState.score;
+                    els.modalBonus.textContent = `+${timeBonus}`;
+                    els.btnNextLevel.textContent = '🔄 Oyunu Baştan Oyna';
+                    els.btnNextLevel.onclick = () => {
+                        els.levelModal.classList.add('hidden');
+                        startGame();
+                    };
+                }
+            } else {
+                sfx.playGameOver();
+                els.modalIcon.textContent = '⏰';
+                els.modalTitle.textContent = 'Süre Doldu!';
+                els.modalSubtitle.textContent = 'Üzülme! Türkiye\'nin tarım ürünlerini öğrenmeye devam edebilirsin.';
+                els.modalScore.textContent = gameState.score;
+                els.modalBonus.textContent = '+0';
+                els.btnNextLevel.textContent = '🔄 Bu Seviyeyi Tekrar Dene';
+                els.btnNextLevel.onclick = () => {
+                    els.levelModal.classList.add('hidden');
+                    loadLevel(gameState.level);
+                };
+            }
+
+            els.levelModal.classList.remove('hidden');
+        }
+
+        /**
+         * TARIM REHBERİ (ANSİKLOPEDİ) MODALI
+         */
+        function openEncyclopedia() {
+            sfx.playSelect();
+            renderEncyclopediaTabs('all');
+            renderEncyclopediaItems('all');
+            els.encyclopediaModal.classList.remove('hidden');
+        }
+
+        function renderEncyclopediaTabs(activeRegionId) {
+            els.encyclopediaTabs.innerHTML = '';
+
+            const allBtn = document.createElement('button');
+            allBtn.className = `px-3.5 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition ${activeRegionId === 'all' ? 'bg-purple-600 text-white shadow' : 'bg-white text-slate-600 hover:bg-purple-100'}`;
+            allBtn.textContent = '🇹🇷 Tümü (28)';
+            allBtn.onclick = () => {
+                renderEncyclopediaTabs('all');
+                renderEncyclopediaItems('all');
+            };
+            els.encyclopediaTabs.appendChild(allBtn);
+
+            REGIONS.forEach(r => {
+                const btn = document.createElement('button');
+                const isActive = activeRegionId === r.id;
+                btn.className = `px-3.5 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition ${isActive ? 'bg-purple-600 text-white shadow' : 'bg-white text-slate-600 hover:bg-purple-100'}`;
+                btn.textContent = `${r.icon} ${r.shortName}`;
+                btn.onclick = () => {
+                    renderEncyclopediaTabs(r.id);
+                    renderEncyclopediaItems(r.id);
+                };
+                els.encyclopediaTabs.appendChild(btn);
+            });
+        }
+
+        function renderEncyclopediaItems(regionFilter) {
+            els.encyclopediaContent.innerHTML = '';
+            const list = regionFilter === 'all' ? CROPS : CROPS.filter(c => c.region === regionFilter);
+
+            list.forEach(crop => {
+                const reg = REGIONS.find(r => r.id === crop.region);
+                const item = document.createElement('div');
+                item.className = 'bg-slate-50 border border-slate-200 rounded-2xl p-4 flex items-start gap-3.5 hover:border-purple-300 transition';
+                item.innerHTML = `
+                    <div class="text-4xl bg-white w-14 h-14 rounded-2xl flex items-center justify-center shadow-xs border border-slate-100 shrink-0">
+                        ${crop.emoji}
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h4 class="font-extrabold text-slate-800 text-base">${crop.name}</h4>
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${reg.badgeClass}">${reg.shortName}</span>
+                        </div>
+                        <div class="text-xs font-bold text-purple-700 mt-0.5">📍 Meşhur Olduğu Yer: ${crop.city}</div>
+                        <p class="text-xs text-slate-600 mt-1.5 leading-relaxed">${crop.fact}</p>
+                    </div>
+                `;
+                els.encyclopediaContent.appendChild(item);
+            });
+        }
+
+        // Olay Dinleyicileri
+        document.getElementById('btn-start-game').addEventListener('click', startGame);
+        document.getElementById('btn-encyclopedia').addEventListener('click', openEncyclopedia);
+        document.getElementById('btn-close-encyclopedia').addEventListener('click', () => {
+            els.encyclopediaModal.classList.add('hidden');
+        });
+        document.getElementById('btn-sound').addEventListener('click', (e) => {
+            const isOn = sfx.toggle();
+            e.currentTarget.textContent = isOn ? '🔊' : '🔇';
+        });
+
+        // Başlangıçta arka planı önizleme için doldur
+        window.addEventListener('DOMContentLoaded', () => {
+            REGIONS.forEach(r => gameState.collectedByRegion[r.id] = []);
+            renderRegions();
+        });
+    </script>
+</body>
+</html>
